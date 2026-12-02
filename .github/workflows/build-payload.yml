@@ -393,6 +393,16 @@ jobs:
   release:
     name: publish
     needs: [plan, build, wrong-line-refusal]
+    # A job-level block REPLACES the workflow-level grant, so every grant
+    # this job needs is restated here: contents + pull-requests for the
+    # release/registry-bot flow, attestations/id-token for the SLSA L3
+    # provenance step at the job tail (the job runs only on the owner's
+    # publish dispatch, so push/PR runs never attest).
+    permissions:
+      contents: write
+      pull-requests: write
+      attestations: write
+      id-token: write
     runs-on: macos-15
     # The owner's explicit act ONLY (the ecosystem hard rule): a dispatch
     # with publish=true on a tag ref. Push/tag/PR runs never publish.
@@ -580,6 +590,19 @@ jobs:
               *) echo "::warning::osv-scanner could not parse $(basename "$f") (rc=$rc) — report-only, the publish continues" ;;
             esac
           done
+
+      # SLSA L3 provenance over the exact bytes this tag ships — the
+      # per-triplet payload images (the tebako publish uploads above)
+      # plus the SBOM inventories. Same gate as the job: only the owner's
+      # publish dispatch attests. (tebako#1165 — the feedstock lane's
+      # attestation roll-out; the metanorma/hello pattern.)
+      - name: Attest build provenance
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            out/*/*.tfs
+            out/*/*.cdx.json
 
       - name: Registry default policy (stable tracks the publish; prerelease never moves it)
         # Tag grammar (the workflow header): <version>[-<buildno>]. A
